@@ -26,6 +26,10 @@
 .explic.ok{background:var(--ok-clair);color:#1f5a40}.explic.ko{background:var(--alerte-clair);color:#8a1d16}
 .score{text-align:center;display:grid;gap:6px}
 .score b{font-family:var(--f-titre);font-size:54px;color:var(--chantier);line-height:1}
+.q.repondu .opts label{cursor:default}
+.q.repondu .opts label.bon{border-color:var(--ok);background:var(--ok-clair)}
+.q.repondu .opts label.faux{border-color:var(--alerte);background:var(--alerte-clair)}
+.valider{justify-self:start}
 .partie{font-family:var(--f-titre);font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--doux);margin:14px 4px 0}
 </style>
 </head>
@@ -35,7 +39,7 @@
 <main class="etroit" id="v-nom">
   <div class="carte">
     <h1 style="margin-bottom:8px">Ce que vous savez faire</h1>
-    <p style="margin-top:0">15 questions, environ 10 minutes. Répondez <b>seule</b>, sans ouvrir Google Sheets ni l'assistant. La correction s'affiche à la fin, avec une explication pour chaque question.</p>
+    <p style="margin-top:0">15 questions, environ 10 minutes. Répondez <b>seule</b>, sans ouvrir Google Sheets ni l'assistant. Après chaque réponse, vous voyez tout de suite si c'est juste, avec une explication. Votre note s'affiche à la fin.</p>
     <form id="f-nom" style="display:grid;gap:12px" autocomplete="off">
       <label class="champ" for="prenom">Votre prénom<input type="text" id="prenom" maxlength="40" required></label>
       <button class="btn" type="submit">Commencer</button>
@@ -120,10 +124,43 @@ function questionnaire() {
   f.innerHTML = QUESTIONS.map((q, i) => `${q.partie ? `<p class="partie">${esc(q.partie)}</p>` : ""}<fieldset class="carte q" id="c-${q.id}" style="border:1px solid var(--trait)"><legend class="cache">Question ${i + 1}</legend>
       <h2>${i + 1}. ${esc(q.texte)}${q.sous ? `<small>${esc(q.sous)}</small>` : ""}</h2>
       <div class="opts ${q.type === "vf" ? "vf" : ""}">${options(q).map(([v, t]) => `<label><input type="${q.type === "plusieurs" ? "checkbox" : "radio"}" name="${q.id}" value="${v}">${esc(t)}</label>`).join("")}</div>
+      ${q.type === "plusieurs" ? `<button class="btn bleu valider" type="button" data-q="${q.id}">Valider ma réponse</button>` : ""}
+      <p class="explic cache" id="r-${q.id}" role="status"></p>
     </fieldset>`).join("")
     + `<div class="carte q"><h2>Ma phrase à moi<small>Avant d'utiliser un chiffre donné par l'assistant, je…</small></h2><textarea id="phrase" rows="2" maxlength="200" aria-label="Ma phrase"></textarea></div>
-    <p class="erreur" id="e-quiz" role="alert"></p><button class="btn" type="submit">Voir ma correction</button>`;
+    <p class="erreur" id="e-quiz" role="alert"></p><button class="btn" type="submit">Voir ma note</button>`;
   f.onsubmit = envoyer;
+  // retour immédiat : un choix (radio) corrige tout de suite ; les cases à cocher attendent « Valider ma réponse »
+  f.addEventListener("change", e => {
+    const q = QUESTIONS.find(x => x.id === e.target.name);
+    if (q && q.type !== "plusieurs") { corriger(q); }
+  });
+  f.querySelectorAll(".valider").forEach(b => {
+    b.addEventListener("click", () => {
+      const q = QUESTIONS.find(x => x.id === b.dataset.q);
+      if (!document.querySelector(`[name="${q.id}"]:checked`)) { $("r-" + q.id).className = "explic ko"; $("r-" + q.id).textContent = "Cochez au moins une case, puis validez."; return; }
+      b.remove();
+      corriger(q);
+    });
+  });
+}
+
+function corriger(q) {
+  const c = $("c-" + q.id);
+  if (c.classList.contains("repondu")) { return; }
+  const vals = [...c.querySelectorAll("input:checked")].map(x => x.value);
+  const rep = q.type === "plusieurs" ? vals : vals[0], ok = juste(q, rep);
+  c.classList.add("repondu");
+  c.querySelectorAll("label").forEach(l => {
+    const inp = l.querySelector("input"), v = inp.value;
+    const estBon = q.type === "vf" ? v === q.bon : q.options.find(o => o[0] === v)[2];
+    if (estBon) { l.classList.add("bon"); } else if (inp.checked) { l.classList.add("faux"); }
+    inp.disabled = true;
+  });
+  const r = $("r-" + q.id);
+  r.className = "explic " + (ok ? "ok" : "ko");
+  r.textContent = (ok ? "✓ Bravo. " : "✗ ") + q.pourquoi;
+  $("e-quiz").textContent = "";
 }
 
 function envoyer(e) {
@@ -131,8 +168,8 @@ function envoyer(e) {
   const r = {};
   for (const q of QUESTIONS) {
     const vals = [...document.querySelectorAll(`[name="${q.id}"]:checked`)].map(x => x.value);
-    if (!vals.length) {
-      $("e-quiz").textContent = `Il manque la réponse à la question ${QUESTIONS.indexOf(q) + 1}.`;
+    if (!vals.length || !$("c-" + q.id).classList.contains("repondu")) {
+      $("e-quiz").textContent = `Il manque la réponse à la question ${QUESTIONS.indexOf(q) + 1}${q.type === "plusieurs" ? " (pensez à « Valider ma réponse »)" : ""}.`;
       $("c-" + q.id).scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
