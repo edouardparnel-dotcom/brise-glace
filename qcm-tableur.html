@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>QCM de fin de formation · Tableur et assistant IA</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+/* QCM de fin de la formation « Tableur et assistant IA » (14/12/2026), même présentation que quiz.html.
+   Page autonome : rien n'est envoyé, le score et la correction s'affichent sur l'écran de la stagiaire. */
+.q{display:grid;gap:10px}
+.q h2{font-size:19px}
+.q h2 small{display:block;font-family:var(--f-texte);font-weight:400;color:var(--doux);font-size:14px;margin-top:4px}
+.opts{display:grid;gap:8px}
+.opts label{display:flex;gap:10px;align-items:flex-start;border:2px solid var(--trait);border-radius:12px;padding:10px 12px;background:var(--carte);cursor:pointer}
+.opts input{margin-top:4px;flex:none;width:18px;height:18px;accent-color:var(--plan-2)}
+.opts label:has(input:checked){border-color:var(--plan-2);background:var(--bleu-clair)}
+.vf{display:flex;gap:8px}
+.vf label{flex:1;justify-content:center;font-weight:700}
+.corr .opts label.bon{border-color:var(--ok);background:var(--ok-clair)}
+.corr .opts label.faux{border-color:var(--alerte);background:var(--alerte-clair)}
+.explic{border-radius:10px;padding:8px 12px;font-size:15px;background:var(--papier)}
+.explic.ok{background:var(--ok-clair);color:#1f5a40}.explic.ko{background:var(--alerte-clair);color:#8a1d16}
+.score{text-align:center;display:grid;gap:6px}
+.score b{font-family:var(--f-titre);font-size:54px;color:var(--chantier);line-height:1}
+.partie{font-family:var(--f-titre);font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--doux);margin:14px 4px 0}
+</style>
+</head>
+<body>
+<header class="haut"><div class="logo">T</div><div class="titre"><small>Fin de formation · seule</small><b>QCM : tableur et assistant IA</b></div></header>
+
+<main class="etroit" id="v-nom">
+  <div class="carte">
+    <h1 style="margin-bottom:8px">Ce que vous savez faire</h1>
+    <p style="margin-top:0">15 questions, environ 10 minutes. Répondez <b>seule</b>, sans ouvrir Google Sheets ni l'assistant. La correction s'affiche à la fin, avec une explication pour chaque question.</p>
+    <form id="f-nom" style="display:grid;gap:12px" autocomplete="off">
+      <label class="champ" for="prenom">Votre prénom<input type="text" id="prenom" maxlength="40" required></label>
+      <button class="btn" type="submit">Commencer</button>
+    </form>
+  </div>
+</main>
+
+<form class="etroit cache" id="f-quiz" novalidate></form>
+<main class="etroit cache" id="v-resultat"></main>
+
+<script>
+"use strict";
+// type : "un" (une réponse), "vf" (vrai / faux), "plusieurs" (cases à cocher). Les apostrophes du texte sont dans des guillemets doubles.
+const QUESTIONS = [
+  { partie: "Le tableau croisé dynamique", id: "q1", type: "un", texte: "Pour créer un tableau croisé dynamique dans Google Sheets, je vais dans :",
+    options: [["a", "Données > Trier la plage", false], ["b", "Insertion > Tableau croisé dynamique", true], ["c", "Format > Mise en forme conditionnelle", false]],
+    pourquoi: "Insertion > Tableau croisé dynamique, puis « Nouvelle feuille » et Créer. Je clique d'abord dans mes données." },
+  { id: "q2", type: "vf", texte: "Avant de le créer, je sélectionne seulement la colonne des montants.", bon: "faux",
+    pourquoi: "Faux : je prends toutes mes données, avec la ligne des titres. Sinon il ne connaît ni les activités ni les villes." },
+  { id: "q3", type: "un", texte: "Je veux le total des cotisations PAR ACTIVITÉ. Je mets « Activité » dans :",
+    options: [["a", "Valeurs", false], ["b", "Lignes", true], ["c", "Filtres", false]],
+    pourquoi: "« Par quoi ? » va dans Lignes. « Combien ? » va dans Valeurs. « Seulement… » va dans Filtres." },
+  { id: "q4", type: "un", texte: "Je veux COMPTER les inscriptions, pas additionner des euros. Dans « Récapituler par », je choisis :",
+    options: [["a", "SUM", false], ["b", "COUNTA", true], ["c", "AVERAGE", false]],
+    pourquoi: "COUNTA compte les lignes remplies. SUM additionne : c'est pour les euros." },
+  { id: "q5", type: "un", texte: "Je veux seulement les paiements en espèces, sans rien effacer :",
+    options: [["a", "Je supprime les autres lignes", false], ["b", "J'ajoute « Paiement » dans Filtres et je ne coche que « Espèces »", true], ["c", "Je recopie les lignes à la main", false]],
+    pourquoi: "Le filtre cache sans effacer : je le décoche et tout revient. Mes données ne bougent pas." },
+  { id: "q6", type: "vf", texte: "Si deux lignes « Colombes » et « colombes » apparaissent, c'est une faute de saisie dans mes données.", bon: "vrai",
+    pourquoi: "Vrai : le tableau croisé dynamique regroupe les mots exactement identiques. Il révèle donc aussi les fautes de saisie." },
+  { id: "q7", type: "un", texte: "J'ajoute des lignes à mes données. Mon tableau croisé dynamique :",
+    options: [["a", "Ne bouge plus jamais", false], ["b", "Se met à jour si ces lignes sont dans la plage choisie (sinon, je modifie la plage)", true], ["c", "Doit être refait de zéro", false]],
+    pourquoi: "Il suit la plage choisie. Si mes nouvelles lignes sont en dessous, je modifie la plage en haut de l'éditeur." },
+  { partie: "Mon assistant IA", id: "q8", type: "plusieurs", texte: "Avant d'envoyer un fichier à l'assistant, je…", sous: "Cochez tout ce qui est juste.",
+    options: [["copie", "fais une copie du fichier", true], ["retire", "retire les informations personnelles qui ne servent pas (téléphones, adresses, santé)", true], ["original", "envoie l'original, c'est plus simple", false], ["tout", "envoie tout : c'est sécurisé", false]],
+    pourquoi: "Toujours une copie, et seulement les colonnes utiles. Ce qui ne sert pas à la demande ne part pas sur internet." },
+  { id: "q9", type: "un", texte: "Dans ChatGPT comme dans Claude, le réglage à désactiver pour protéger mes conversations :",
+    options: [["a", "Le mode sombre", false], ["b", "L'utilisation de mes conversations pour améliorer le modèle", true], ["c", "Les notifications", false]],
+    pourquoi: "Paramètres > Confidentialité (Claude) ou Contrôles des données (ChatGPT) : je désactive l'amélioration du modèle." },
+  { id: "q10", type: "un", texte: "Dans Claude gratuit, pour qu'il me rende un fichier Excel, j'active :",
+    options: [["a", "Paramètres > Capacités > « Exécution de code et création de fichiers »", true], ["b", "La recherche sur le web", false], ["c", "Le mode vocal", false]],
+    pourquoi: "Sans « Exécution de code et création de fichiers », Claude explique mais ne rend pas de fichier." },
+  { id: "q11", type: "vf", texte: "Si ma demande n'est pas claire, un bon assistant me pose quelques questions avant d'agir.", bon: "vrai",
+    pourquoi: "Vrai : c'est ce que disent ses instructions. S'il fait au hasard, je lui rappelle de me poser ses questions d'abord." },
+  { id: "q12", type: "un", texte: "Le résultat ne me convient pas :",
+    options: [["a", "Je recommence tout depuis le début", false], ["b", "Je lui dis précisément ce qui ne va pas", true], ["c", "J'abandonne", false]],
+    pourquoi: "Piloter, c'est demander, regarder, CORRIGER, vérifier. Une phrase précise suffit : « La colonne Ville est fausse ligne 12. »" },
+  { partie: "Vérifier", id: "q13", type: "un", texte: "L'assistant me rend un fichier. Je vérifie :",
+    options: [["a", "Chaque case, une par une", false], ["b", "Rien : l'IA ne se trompe pas", false], ["c", "Les chiffres clés et les cases surlignées en jaune", true]],
+    pourquoi: "Au plus 3 chiffres clés et les lignes changées, en jaune. Deux minutes, pas plus." },
+  { id: "q14", type: "un", texte: "Le moyen le plus sûr de contrôler un total donné par l'assistant :",
+    options: [["a", "Lui demander s'il est sûr", false], ["b", "Le recalculer moi-même : tableau croisé dynamique ou somme en bas à droite", true], ["c", "Poser la question à un autre assistant", false]],
+    pourquoi: "Une réponse sûre d'elle n'est pas une réponse juste. Mon tableau croisé dynamique compte ligne par ligne : il fait foi." },
+  { id: "q15", type: "un", texte: "Pour ramener dans Google Sheets le fichier rendu par l'assistant :",
+    options: [["a", "Fichier > Importer > « Insérer de nouvelles feuilles »", true], ["b", "Je recopie cellule par cellule", false], ["c", "C'est impossible", false]],
+    pourquoi: "Fichier > Importer > Importer un fichier > « Insérer de nouvelles feuilles » : mes onglets restent intacts." },
+];
+const SUR = QUESTIONS.length, CLE = "qcm-tableur-2026";
+const $ = s => document.getElementById(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[c]);
+const options = q => q.type === "vf" ? [["vrai", "Vrai"], ["faux", "Faux"]] : q.options;
+const lire = () => { try { return JSON.parse(localStorage.getItem(CLE) || "null"); } catch { return null; } };
+let PRENOM = "";
+
+function juste(q, rep) {
+  if (q.type === "vf") return rep === q.bon;
+  if (q.type === "un") return q.options.find(o => o[0] === rep)?.[2] === true;
+  const bons = q.options.filter(o => o[2]).map(o => o[0]);
+  return Array.isArray(rep) && rep.length === bons.length && bons.every(b => rep.includes(b));
+}
+
+$("f-nom").addEventListener("submit", e => {
+  e.preventDefault();
+  PRENOM = $("prenom").value.trim().replace(/\s+/g, " ").slice(0, 40);
+  if (!PRENOM) { return; }
+  $("v-nom").classList.add("cache");
+  questionnaire();
+});
+
+function questionnaire() {
+  const f = $("f-quiz"); f.classList.remove("cache");
+  f.innerHTML = QUESTIONS.map((q, i) => `${q.partie ? `<p class="partie">${esc(q.partie)}</p>` : ""}<fieldset class="carte q" id="c-${q.id}" style="border:1px solid var(--trait)"><legend class="cache">Question ${i + 1}</legend>
+      <h2>${i + 1}. ${esc(q.texte)}${q.sous ? `<small>${esc(q.sous)}</small>` : ""}</h2>
+      <div class="opts ${q.type === "vf" ? "vf" : ""}">${options(q).map(([v, t]) => `<label><input type="${q.type === "plusieurs" ? "checkbox" : "radio"}" name="${q.id}" value="${v}">${esc(t)}</label>`).join("")}</div>
+    </fieldset>`).join("")
+    + `<div class="carte q"><h2>Ma phrase à moi<small>Avant d'utiliser un chiffre donné par l'assistant, je…</small></h2><textarea id="phrase" rows="2" maxlength="200" aria-label="Ma phrase"></textarea></div>
+    <p class="erreur" id="e-quiz" role="alert"></p><button class="btn" type="submit">Voir ma correction</button>`;
+  f.onsubmit = envoyer;
+}
+
+function envoyer(e) {
+  e.preventDefault();
+  const r = {};
+  for (const q of QUESTIONS) {
+    const vals = [...document.querySelectorAll(`[name="${q.id}"]:checked`)].map(x => x.value);
+    if (!vals.length) {
+      $("e-quiz").textContent = `Il manque la réponse à la question ${QUESTIONS.indexOf(q) + 1}.`;
+      $("c-" + q.id).scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    r[q.id] = q.type === "plusieurs" ? vals : vals[0];
+  }
+  r.phrase = $("phrase").value.trim();
+  try { localStorage.setItem(CLE, JSON.stringify({ prenom: PRENOM, reponses: r })); } catch {}
+  $("f-quiz").classList.add("cache");
+  resultat(r, PRENOM);
+  window.scrollTo(0, 0);
+}
+
+function resultat(r, prenom) {
+  $("v-nom").classList.add("cache");
+  const score = QUESTIONS.filter(q => juste(q, r[q.id])).length, v = $("v-resultat");
+  v.classList.remove("cache");
+  const mot = score === SUR ? "Parfait : vous savez résumer, piloter et vérifier." : score >= 12 ? "Acquis. Relisez les corrections en rouge." : score >= 9 ? "À consolider : on relit les corrections ensemble." : "On reprend ces points ensemble en janvier.";
+  v.innerHTML = `<div class="carte score"><span>${esc(prenom)}, votre résultat</span><b>${score} / ${SUR}</b><span>${mot}</span></div>`
+    + QUESTIONS.map((q, i) => {
+      const ok = juste(q, r[q.id]), rep = [].concat(r[q.id]);
+      return `<div class="carte q corr"><h2>${i + 1}. ${esc(q.texte)}</h2>
+        <div class="opts ${q.type === "vf" ? "vf" : ""}">${options(q).map(([val, t, bon]) => {
+          const estBon = q.type === "vf" ? val === q.bon : bon, coche = rep.includes(val);
+          return `<label class="${estBon ? "bon" : coche ? "faux" : ""}"><input type="${q.type === "plusieurs" ? "checkbox" : "radio"}" disabled ${coche ? "checked" : ""}>${esc(t)}</label>`;
+        }).join("")}</div><p class="explic ${ok ? "ok" : "ko"}">${ok ? "✓ " : "✗ "}${esc(q.pourquoi)}</p></div>`;
+    }).join("")
+    + (r.phrase ? `<div class="carte"><b>Votre phrase :</b> Avant d'utiliser un chiffre donné par l'assistant, je ${esc(r.phrase.replace(/^je\s+/i, ""))}</div>` : "")
+    + `<p style="text-align:center;margin:18px 0 0"><button class="mini" type="button" id="b-nouveau">Recommencer le QCM</button></p>`;
+  $("b-nouveau").onclick = () => { try { localStorage.removeItem(CLE); } catch {} location.reload(); };
+}
+
+// QCM déjà fait sur ce poste : on réaffiche sa correction
+const deja = lire();
+if (deja?.reponses) { resultat(deja.reponses, deja.prenom || ""); }
+</script>
+</body>
+</html>
